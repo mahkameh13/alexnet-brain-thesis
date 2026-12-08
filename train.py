@@ -4,8 +4,7 @@ Example (ALWAYS pick a free GPU with nvidia-smi first and set CUDA_VISIBLE_DEVIC
     CUDA_VISIBLE_DEVICES=1 python train.py --seed 0 --epochs 20 --project alexnet-brain
 
 What it does
-  * --recipe ours (default, week 1): SGD + cosine learning-rate decay, mixed precision (fp16)
-  * --recipe paper: same code and network, but the reference paper's training settings (see --help)
+  * trains with SGD + cosine learning-rate decay, mixed precision (fp16)
   * saves WEIGHTS-ONLY checkpoints on a schedule: step 0 (untrained), a few early steps
     inside epoch 1, then chosen epochs (--ckpt-steps / --ckpt-epochs)
   * separately saves 'last.pt' (weights + optimizer + counters) after every epoch so a
@@ -28,16 +27,11 @@ from torch.utils.data import DataLoader, Dataset
 
 p = argparse.ArgumentParser()
 p.add_argument("--seed", type=int, required=True)
-p.add_argument("--recipe", choices=["ours", "paper"], default="ours",
-               help="ours = week 1 settings. paper = the settings of the reference paper's code (visreps @ 43ba5e2, "
-                    "as used for its CustomCNN): AdamW, batch 32, 2 warmup epochs + per-epoch cosine to 5%%, label "
-                    "smoothing 0.1, grad clip 1.0, mild augmentation, its 80/20 split of the train folder. "
-                    "Explicit --batch-size/--lr/--weight-decay still override.")
 p.add_argument("--epochs", type=int, default=20)
-p.add_argument("--batch-size", type=int, default=None, help="default 256 (ours) / 32 (paper)")
-p.add_argument("--lr", type=float, default=None, help="default 0.01 (ours) / 5e-4 (paper)")
-p.add_argument("--momentum", type=float, default=0.9, help="SGD only (ours recipe)")
-p.add_argument("--weight-decay", type=float, default=None, help="default 5e-4 on all params (ours) / 1e-3 on weights only (paper)")
+p.add_argument("--batch-size", type=int, default=256)
+p.add_argument("--lr", type=float, default=0.01)
+p.add_argument("--momentum", type=float, default=0.9)
+p.add_argument("--weight-decay", type=float, default=5e-4)
 p.add_argument("--workers", type=int, default=10, help="data-loading CPU workers (shared machine: keep modest)")
 p.add_argument("--data-root", default="/home/data/ImageNet/ILSVRC/Data/CLS-LOC")  # ORIGINAL full-resolution ImageNet; read-only, never modified
 p.add_argument("--val-csv", default="/home/data/ImageNet/LOC_val_solution.csv", help="val labels for the flat val folder")
@@ -51,12 +45,8 @@ p.add_argument("--no-wandb", action="store_true")
 p.add_argument("--entity", default=os.environ.get("WANDB_ENTITY"))
 p.add_argument("--project", default=os.environ.get("WANDB_PROJECT"))
 args = p.parse_args()
-PAPER = args.recipe == "paper"
-for k, ours, paper in [("batch_size", 256, 32), ("lr", 0.01, 5e-4), ("weight_decay", 5e-4, 1e-3)]:
-    if getattr(args, k) is None:
-        setattr(args, k, paper if PAPER else ours)
 
-run_name = args.run_name or (f"alexnet_ourcode_paper_recipe_seed{args.seed}" if PAPER else f"alexnet_seed{args.seed}")
+run_name = args.run_name or f"alexnet_seed{args.seed}"
 ckpt_dir = os.path.join(args.ckpt_dir, run_name)
 os.makedirs(ckpt_dir, exist_ok=True)
 os.makedirs("logs", exist_ok=True)
@@ -126,24 +116,10 @@ class ImageNetFolder(Dataset):
         raise RuntimeError("5 unreadable images in a row")
 
 
-def paper_split(samples):
-    """The paper code's 80/20 split of the train folder (visreps ImageNetDataset, split="train"): all images
-    sorted by file name, shuffled with torch seed 42, first 80% kept. Same class index (sorted wnids)."""
-    samples = sorted(samples, key=lambda s: os.path.basename(s[0]))
-    idx = torch.randperm(len(samples), generator=torch.Generator().manual_seed(42)).tolist()
-    return [samples[i] for i in idx[:int(len(samples) * 0.8)]]
-
-
 norm = T.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225])
-if PAPER:  # the paper's "mild" augmentation: no random crop
-    train_tf = T.Compose([T.Resize(256), T.CenterCrop(224), T.RandomHorizontalFlip(), T.RandomRotation(10),
-                          T.ToTensor(), norm])
-else:
-    train_tf = T.Compose([T.RandomResizedCrop(224), T.RandomHorizontalFlip(), T.ToTensor(), norm])
+train_tf = T.Compose([T.RandomResizedCrop(224), T.RandomHorizontalFlip(), T.ToTensor(), norm])
 val_tf = T.Compose([T.Resize(256), T.CenterCrop(224), T.ToTensor(), norm])
 train_ds = ImageNetFolder(args.data_root, "train", train_tf, args.subset_per_class)
-if PAPER:
-    train_ds.samples = paper_split(train_ds.samples)
 val_ds = ImageNetFolder(args.data_root, "val", val_tf, args.val_subset_per_class,
                         classes=train_ds.classes, val_csv=args.val_csv)
 assert len(train_ds.classes) == 1000
@@ -162,31 +138,14 @@ total_steps = steps_per_epoch * args.epochs
 
 # ------------------------------------------------------------------ model / optimiser
 model = torchvision.models.alexnet(weights=None, num_classes=1000).to(device)  # standard AlexNet, random init
-if PAPER:  # as visreps setup_optimizer: no weight decay on biases (1-D params)
-    decay = [q for n, q in model.named_parameters() if q.ndim > 1 and not n.endswith(".bias")]
-    no_decay = [q for n, q in model.named_parameters() if q.ndim <= 1 or n.endswith(".bias")]
-    opt = torch.optim.AdamW([{"params": decay, "weight_decay": args.weight_decay},
-                             {"params": no_decay, "weight_decay": 0.0}], lr=args.lr)
-else:
-    opt = torch.optim.SGD(model.parameters(), lr=args.lr, momentum=args.momentum, weight_decay=args.weight_decay)
+opt = torch.optim.SGD(model.parameters(), lr=args.lr, momentum=args.momentum, weight_decay=args.weight_decay)
 scaler = torch.amp.GradScaler("cuda")
-loss_fn = nn.CrossEntropyLoss(label_smoothing=0.1 if PAPER else 0.0)  # training loss
-eval_loss_fn = nn.CrossEntropyLoss()  # validation loss is always plain cross-entropy
-GRAD_CLIP = 1.0 if PAPER else 0.0
-WARMUP_EPOCHS = 2
+loss_fn = nn.CrossEntropyLoss()
 
 
 def lr_at(step):
-    """ours: cosine decay from args.lr to 0 over all steps.
-    paper: constant within an epoch, as visreps' per-epoch SequentialLR: linear warmup 0.25 -> 1 over 2 epochs,
-    then cosine from args.lr to 5% of it over the remaining epochs."""
-    if not PAPER:
-        return float(0.5 * args.lr * (1 + np.cos(np.pi * step / total_steps)))  # plain float: numpy scalars break safe torch.load
-    e = min(step // steps_per_epoch, args.epochs - 1)
-    if e < WARMUP_EPOCHS:
-        return float(args.lr * (0.25 + 0.75 * e / WARMUP_EPOCHS))
-    lo = 0.05 * args.lr
-    return float(lo + (args.lr - lo) * 0.5 * (1 + np.cos(np.pi * (e - WARMUP_EPOCHS) / (args.epochs - WARMUP_EPOCHS))))
+    """Cosine decay from args.lr to 0 over all steps."""
+    return float(0.5 * args.lr * (1 + np.cos(np.pi * step / total_steps)))  # plain float: numpy scalars break safe torch.load
 
 
 def save_ckpt(step, epoch):
@@ -205,7 +164,7 @@ def evaluate():
         x, y = x.to(device, non_blocking=True), y.to(device, non_blocking=True)
         with torch.autocast("cuda", dtype=torch.float16):
             out = model(x)
-        tot_loss += eval_loss_fn(out.float(), y).item() * len(y)
+        tot_loss += loss_fn(out.float(), y).item() * len(y)
         correct += (out.argmax(1) == y).sum().item(); n += len(y)
     return tot_loss / n, correct / n
 
@@ -225,15 +184,9 @@ if not args.no_wandb:
     try:
         import wandb
         wb = wandb.init(entity=args.entity, project=args.project, name=run_name, id=run_name + "_fullres", resume="allow",
-                        config=dict(seed=args.seed, recipe=args.recipe, epochs=args.epochs, batch_size=args.batch_size,
-                                    lr=args.lr, weight_decay=args.weight_decay, workers=args.workers,
-                                    **({"optimizer": "AdamW (no decay on biases)", "momentum": None,
-                                        "lr_schedule": "2 warmup epochs + cosine to 5% (per epoch)",
-                                        "label_smoothing": 0.1, "grad_clip": GRAD_CLIP, "augment": "mild",
-                                        "split": "paper 80/20"} if PAPER else
-                                       {"optimizer": "SGD", "momentum": args.momentum,
-                                        "lr_schedule": "cosine (per step)", "augment": "RandomResizedCrop+flip"}),
-                                    amp="fp16",
+                        config=dict(seed=args.seed, epochs=args.epochs, batch_size=args.batch_size, lr=args.lr,
+                                    momentum=args.momentum, weight_decay=args.weight_decay, workers=args.workers,
+                                    optimizer="SGD", lr_schedule="cosine (per step)", amp="fp16",
                                     train_images=len(train_ds), ckpt_steps=sorted(ckpt_steps),
                                     ckpt_epochs=sorted(ckpt_epochs), subset_per_class=args.subset_per_class))
     except Exception as e:
@@ -266,9 +219,6 @@ for epoch in range(start_epoch, args.epochs):
             loss = loss_fn(out.float(), y)
         opt.zero_grad(set_to_none=True)
         scaler.scale(loss).backward()
-        if GRAD_CLIP > 0:
-            scaler.unscale_(opt)
-            nn.utils.clip_grad_norm_(model.parameters(), GRAD_CLIP)
         scaler.step(opt); scaler.update()
         step += 1
         run_loss += loss.item() * len(y); run_correct += (out.argmax(1) == y).sum().item(); run_n += len(y)
