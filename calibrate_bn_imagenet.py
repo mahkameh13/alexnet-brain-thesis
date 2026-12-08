@@ -12,7 +12,11 @@ checkpoints of the seed, which gives identical statistics but is ~20x faster.
 Why: FOUNDCOG has no training images to calibrate on (the paper's default), so this is the paper's fallback.
 
 Usage:  CUDA_VISIBLE_DEVICES=1 ~/visreps/.venv/bin/python calibrate_bn_imagenet.py --seed 1
-Writes  cache/bn_imagenet/paper_seed<N>_epoch<E>.pt  ({module name: {running_mean, running_var, num_batches_tracked}})
+        CUDA_VISIBLE_DEVICES=1 ~/visreps/.venv/bin/python calibrate_bn_imagenet.py --seed 1 --run-dir customcnn_pca_clip --n-classes 8
+Writes  cache/bn_imagenet/paper_seed<N>_epoch<E>.pt  for the 1000-class run (the default), else
+        cache/bn_imagenet/<run-dir>_cfg<K>_seed<N>_epoch<E>.pt
+        ({module name: {running_mean, running_var, num_batches_tracked}})
+The labels a run was trained on play no part here: every run gets the same 512,000 images in the same batches.
 """
 import argparse
 import glob
@@ -32,6 +36,8 @@ from visreps.models.batchnorm import IMAGENET_BATCH_SIZE, IMAGENET_IMAGES, _batc
 
 p = argparse.ArgumentParser()
 p.add_argument("--seed", type=int, required=True, help="1, 2 or 3 (the paper's seeds)")
+p.add_argument("--run-dir", default="alexnet_paper_recipe", help="folder under ~/visreps/model_checkpoints")
+p.add_argument("--n-classes", type=int, default=1000, help="K of the run (cfg<K><seed letter>)")
 p.add_argument("--workers", type=int, default=14)
 p.add_argument("--epochs", type=int, nargs="*", help="only these epochs (default: all checkpoints)")
 p.add_argument("--limit-batches", type=int, default=0, help="TEST ONLY: stop after N batches")
@@ -39,7 +45,13 @@ args = p.parse_args()
 
 OUT = "cache/bn_imagenet"
 os.makedirs(OUT, exist_ok=True)
-ckpt_dir = f"{VISREPS}/model_checkpoints/alexnet_paper_recipe/cfg1000{'abc'[args.seed - 1]}"
+ckpt_dir = f"{VISREPS}/model_checkpoints/{args.run_dir}/cfg{args.n_classes}{'abc'[args.seed - 1]}"
+
+
+def bn_cache_path(epoch):
+    if args.run_dir == "alexnet_paper_recipe" and args.n_classes == 1000:  # the files made in week 3
+        return f"{OUT}/paper_seed{args.seed}_epoch{epoch}.pt"
+    return f"{OUT}/{args.run_dir}_cfg{args.n_classes}_seed{args.seed}_epoch{epoch}.pt"
 
 # ---------------------------------------------------------------- models: reset BN, cumulative average, eval otherwise
 models = {}
@@ -47,7 +59,7 @@ for path in glob.glob(f"{ckpt_dir}/checkpoint_epoch_*.pth"):
     epoch = int(re.search(r"_(\d+)\.pth", path)[1])
     if args.epochs and epoch not in args.epochs:
         continue
-    if os.path.exists(f"{OUT}/paper_seed{args.seed}_epoch{epoch}.pt") and not args.limit_batches:
+    if os.path.exists(bn_cache_path(epoch)) and not args.limit_batches:
         continue
     # our own checkpoint files (whole pickled model), so weights_only=False is safe here
     model = torch.load(path, map_location="cpu", weights_only=False)["model"].cuda().eval()
@@ -57,7 +69,7 @@ for path in glob.glob(f"{ckpt_dir}/checkpoint_epoch_*.pth"):
         m.momentum = None
         m.train()
     models[epoch] = model
-print(f"seed {args.seed}: calibrating {len(models)} checkpoints {sorted(models)}", flush=True)
+print(f"{args.run_dir} cfg{args.n_classes} seed {args.seed}: calibrating {len(models)} checkpoints {sorted(models)}", flush=True)
 if not models:
     sys.exit(0)
 
@@ -92,5 +104,5 @@ for epoch, model in models.items():
     if args.limit_batches:
         print(f"TEST epoch {epoch}: first BN mean {buffers[next(iter(buffers))]['running_mean'][:3].tolist()}")
         continue
-    torch.save(buffers, f"{OUT}/paper_seed{args.seed}_epoch{epoch}.pt")
+    torch.save(buffers, bn_cache_path(epoch))
 print(f"done in {time.time() - t0:.0f}s", flush=True)
