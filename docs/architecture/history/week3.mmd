@@ -1,0 +1,131 @@
+flowchart LR
+  subgraph n_data_checks["Data checks"]
+    n_data_checks__check_images["check_images.py"]
+    n_data_checks__inspect_rdms["inspect_rdms*.py"]
+    n_data_checks__verify_imagenet["verify_imagenet.py"]
+  end
+  n_ext__foundcog[["FOUNDCOG brain data"]]
+  n_ext__imagenet[["ImageNet ILSVRC2012"]]
+  n_ext__torchvision_weights[["torchvision pretrained weights"]]
+  n_ext__visreps[["visreps (paper's repo)"]]
+  n_ext__wandb[["Weights & Biases"]]
+  subgraph n_imagenet_eval["ImageNet evaluation"]
+    n_imagenet_eval__calibrate_bn["calibrate_bn_imagenet.py"]
+    n_imagenet_eval__eval_checkpoints["eval_imagenet_checkpoints.py"]
+  end
+  subgraph n_orchestration["Supervisors"]
+    n_orchestration__after_paper_training["after_paper_training.sh"]
+    n_orchestration__auto_pipeline["auto_pipeline.py"]
+    n_orchestration__live_eval["live_eval_alexnet_paper.py"]
+  end
+  subgraph n_plots["Plotting and analysis"]
+    n_plots__imagenet_curves["plot_imagenet_curves.py"]
+    n_plots__relabel_overlap["relabel_overlap.py"]
+    n_plots__rsa_bn_compare["plot_rsa_bn_compare.py"]
+    n_plots__rsa_bn_difference["plot_rsa_bn_difference.py"]
+    n_plots__rsa_checkpoints["plot_rsa_checkpoints.py"]
+    n_plots__rsa_paper_vs_old["plot_rsa_paper_vs_old.py"]
+    n_plots__rsa_three_setups["plot_rsa_three_setups.py"]
+    n_plots__wandb_training_logs["plot_wandb_training_logs.py"]
+  end
+  subgraph n_rsa["RSA pipeline"]
+    n_rsa__checkpoints["rsa_checkpoints.py"]
+    n_rsa__checkpoints_paper["rsa_checkpoints_paper.py"]
+    n_rsa__lib["rsa_lib.py"]
+    n_rsa__stage3_pretrained["stage3_pretrained_rsa.py"]
+  end
+  n_store__cache[("cache/")]
+  n_store__checkpoints[("checkpoints/")]
+  n_store__results[("results/")]
+  subgraph n_train["Training (our code)"]
+    n_train__run_seed["run_seed.sh"]
+    n_train__train["train.py"]
+  end
+  n_user__researcher(["Researcher"])
+  subgraph n_visreps_changes["visreps launchers"]
+    n_visreps_changes__alexnet_paper_recipe["alexnet_paper_recipe.json"]
+    n_visreps_changes__logging_patch["visreps_logging.patch ?"]
+    n_visreps_changes__run_alexnet_paper_seed["run_alexnet_paper_seed.sh"]
+    n_visreps_changes__run_paper_seed["run_paper_seed.sh"]
+  end
+  subgraph n_wandb_upload["W&B upload"]
+    n_wandb_upload__paper_rsa["log_paper_rsa_wandb.py"]
+    n_wandb_upload__todo_1711["log_todo_1711_wandb.py"]
+  end
+  n_ext__foundcog -->|"RDM pickles"| n_data_checks__inspect_rdms
+  n_ext__foundcog -->|"36 stimuli + brain RDMs"| n_rsa__lib
+  n_ext__imagenet -->|"decode all images"| n_data_checks__check_images
+  n_ext__imagenet -->|"devkit, both copies"| n_data_checks__verify_imagenet
+  n_ext__imagenet -->|"512k train images via visreps loader"| n_imagenet_eval__calibrate_bn
+  n_ext__imagenet -->|"val + train images"| n_imagenet_eval__eval_checkpoints
+  n_ext__imagenet -->|"train/val images"| n_train__train
+  n_ext__torchvision_weights -->|"pretrained AlexNet"| n_rsa__stage3_pretrained
+  n_ext__visreps -->|"training metrics"| n_ext__wandb
+  n_ext__visreps -->|"ckpts, loader, BN recipe"| n_imagenet_eval__calibrate_bn
+  n_ext__visreps -->|"paper ckpts + 80/20 split"| n_imagenet_eval__eval_checkpoints
+  n_ext__visreps -->|"new AlexNet checkpoints"| n_orchestration__live_eval
+  n_ext__visreps -->|"pca_labels CSVs"| n_plots__relabel_overlap
+  n_ext__visreps -->|"model_checkpoints + visreps package"| n_rsa__checkpoints_paper
+  n_ext__wandb -.->|"training_logs_from_wandb.csv (manual export, no script in repo) ?"| n_store__results
+  n_imagenet_eval__calibrate_bn -->|"bn_imagenet/*.pt"| n_store__cache
+  n_imagenet_eval__eval_checkpoints -->|"imagenet_eval_*.csv, live/*.csv"| n_store__results
+  n_orchestration__after_paper_training -->|"redraws plots"| n_plots__rsa_paper_vs_old
+  n_orchestration__after_paper_training -->|"every 5 min, seeds 1-3"| n_rsa__checkpoints_paper
+  n_orchestration__after_paper_training -->|"upload at end"| n_wandb_upload__paper_rsa
+  n_orchestration__auto_pipeline -->|"redraws plots"| n_plots__rsa_checkpoints
+  n_orchestration__auto_pipeline -->|"runs on all checkpoints"| n_rsa__checkpoints
+  n_orchestration__auto_pipeline -->|"SUMMARY.md, STUCK flags"| n_store__results
+  n_orchestration__auto_pipeline -->|"tmux session per seed"| n_train__run_seed
+  n_orchestration__live_eval -->|"live train/val metrics"| n_ext__wandb
+  n_orchestration__live_eval -->|"eval each new epoch"| n_imagenet_eval__eval_checkpoints
+  n_plots -->|"age-group/layer constants"| n_rsa__lib
+  n_plots -->|"PNG figures"| n_store__results
+  n_rsa__checkpoints -->|"optional --wandb"| n_ext__wandb
+  n_rsa__checkpoints -->|"imports"| n_rsa__lib
+  n_rsa__checkpoints -->|"rsa_alexnet_seed*.csv"| n_store__results
+  n_rsa__checkpoints_paper -->|"imports"| n_rsa__lib
+  n_rsa__checkpoints_paper -->|"rsa_paper*, rsa_alexnet_paper_recipe*.csv"| n_store__results
+  n_rsa__checkpoints_paper -.->|"rsa_paper_seed*.csv"| n_store__results
+  n_rsa__stage3_pretrained -->|"optional --wandb"| n_ext__wandb
+  n_rsa__stage3_pretrained -->|"imports"| n_rsa__lib
+  n_rsa__stage3_pretrained -->|"stage3_pretrained_rsa.csv/png"| n_store__results
+  n_store__cache -->|"sample lists, BN stats"| n_imagenet_eval__eval_checkpoints
+  n_store__cache -->|"BN stats (--bn imagenet)"| n_rsa__checkpoints_paper
+  n_store__checkpoints -->|"setup ours"| n_imagenet_eval__eval_checkpoints
+  n_store__checkpoints -->|"alexnet_seed N ckpts"| n_rsa__checkpoints
+  n_store__results -->|"RSA + eval CSVs"| n_plots
+  n_store__results -->|"CSVs + PNGs"| n_wandb_upload
+  n_train__run_seed -->|"runs --seed N"| n_train__train
+  n_train__train -->|"per-epoch metrics"| n_ext__wandb
+  n_train__train -->|"weights-only ckpts + last.pt"| n_store__checkpoints
+  n_user__researcher -->|"starts in tmux"| n_orchestration__auto_pipeline
+  n_user__researcher -->|"launches per seed/GPU"| n_train__run_seed
+  n_user__researcher -->|"launches paper-recipe trainings"| n_visreps_changes
+  n_visreps_changes__alexnet_paper_recipe -->|"config override"| n_visreps_changes__run_alexnet_paper_seed
+  n_visreps_changes__logging_patch -.->|"patches W&B logging (applied by hand) ?"| n_ext__visreps
+  n_visreps_changes__run_alexnet_paper_seed -->|"visreps.run train AlexNet"| n_ext__visreps
+  n_visreps_changes__run_paper_seed -->|"visreps.run train CustomCNN"| n_ext__visreps
+  n_wandb_upload -->|"runs, tables, plots"| n_ext__wandb
+  classDef added fill:#d7f5d7,stroke:#2e7d32,stroke-width:2px,color:#000
+  classDef modified fill:#ffe3bf,stroke:#ef6c00,stroke-width:2px,color:#000
+  classDef removed fill:#ffd6d6,stroke:#c62828,stroke-width:2px,stroke-dasharray:5 5,color:#000
+  style n_imagenet_eval fill:#d7f5d7,stroke:#2e7d32,stroke-width:2px,color:#000
+  class n_imagenet_eval__calibrate_bn added
+  class n_imagenet_eval__eval_checkpoints added
+  style n_orchestration fill:#ffe3bf,stroke:#ef6c00,stroke-width:2px,color:#000
+  class n_orchestration__live_eval added
+  style n_plots fill:#ffe3bf,stroke:#ef6c00,stroke-width:2px,color:#000
+  class n_plots__imagenet_curves added
+  class n_plots__rsa_bn_compare added
+  class n_plots__rsa_bn_difference added
+  class n_plots__rsa_three_setups added
+  class n_plots__wandb_training_logs added
+  class n_rsa__checkpoints_paper modified
+  class n_store__cache added
+  style n_visreps_changes fill:#ffe3bf,stroke:#ef6c00,stroke-width:2px,color:#000
+  class n_visreps_changes__alexnet_paper_recipe added
+  class n_visreps_changes__run_alexnet_paper_seed added
+  style n_wandb_upload fill:#ffe3bf,stroke:#ef6c00,stroke-width:2px,color:#000
+  class n_wandb_upload__todo_1711 added
+  linkStyle 4,5,9,10,11,14,15,16,24,25,32,37,38,39,49,51 stroke:#2e7d32,stroke-width:2px
+  linkStyle 33 stroke:#c62828,stroke-width:2px,stroke-dasharray:5 5

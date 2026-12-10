@@ -1,0 +1,25 @@
+flowchart LR
+  user(["Researcher"])
+  imagenet[["ImageNet"]]
+  visreps[["visreps (paper's repo)"]]
+  subgraph train["train.py (our code)"]
+    ours["--recipe ours (week 1)"]
+    paper["--recipe paper (uncommitted)"]
+  end
+  ck1[("checkpoints/alexnet_seed N")]
+  ck2[("checkpoints/alexnet_ourcode_paper_recipe_seed N")]
+  rsa["rsa_checkpoints.py"]
+  ev["eval_imagenet_checkpoints.py --setup ours"]
+  rsap["rsa_checkpoints_paper.py"]
+  user --> ours
+  user -.->|"no launcher script ?"| paper
+  imagenet -->|"all train images"| ours
+  imagenet -->|"paper 80% split"| paper
+  ours --> ck1
+  paper --> ck2
+  ck1 --> rsa
+  ck1 --> ev
+  ck2 -.->|"no reader yet ?"| rsa
+  visreps -->|"week 2 CustomCNN + week 3 AlexNet ckpts"| rsap
+  classDef new fill:#ffe3bf,stroke:#ef6c00,stroke-width:2px,color:#000
+  class paper,ck2 new

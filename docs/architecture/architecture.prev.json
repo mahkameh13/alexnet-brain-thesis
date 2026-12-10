@@ -1,0 +1,981 @@
+{
+  "system": "alexnet_brain: AlexNet training, ImageNet evaluation and infant-brain RSA",
+  "generated": "2026-12-08",
+  "commit": "4fe8eeb",
+  "context": [
+    {
+      "id": "user.researcher",
+      "name": "Researcher",
+      "level": "context",
+      "kind": "person",
+      "parent": null,
+      "files": [],
+      "description": "Runs the training, RSA, eval and plotting scripts by hand or in tmux on the shared GPU cluster."
+    },
+    {
+      "id": "ext.imagenet",
+      "name": "ImageNet ILSVRC2012",
+      "level": "context",
+      "kind": "external",
+      "parent": null,
+      "files": [],
+      "description": "Read-only dataset on the cluster: /home/data/ImageNet/ILSVRC/Data/CLS-LOC (+ LOC_val_solution.csv) and /home/data/ILSVRC_real."
+    },
+    {
+      "id": "ext.foundcog",
+      "name": "FOUNDCOG brain data",
+      "level": "context",
+      "kind": "external",
+      "parent": null,
+      "files": [],
+      "description": "36 stimulus images (data/stimuli_openneuro) and exemplar-level brain RDM pickles per age group (data/brain_rdms); gitignored, local only."
+    },
+    {
+      "id": "ext.visreps",
+      "name": "visreps (paper's repo)",
+      "level": "context",
+      "kind": "external",
+      "parent": null,
+      "files": [],
+      "description": "The reference paper's code at ~/visreps: trainer, dataloaders (80/20 split), BatchNorm recipe, model_checkpoints/, pca_labels/, and its .venv."
+    },
+    {
+      "id": "ext.wandb",
+      "name": "Weights & Biases",
+      "level": "context",
+      "kind": "external",
+      "parent": null,
+      "files": [],
+      "description": "W&B on the CoreWeave server (WANDB_BASE_URL api.forge.coreweave.com), project alexnet-brain."
+    },
+    {
+      "id": "ext.torchvision_weights",
+      "name": "torchvision pretrained weights",
+      "level": "context",
+      "kind": "external",
+      "parent": null,
+      "files": [],
+      "description": "Download of the pretrained torchvision AlexNet, cached under cache/ via TORCH_HOME."
+    },
+    {
+      "id": "ext.plannotator_inbox",
+      "name": "Plannotator Inbox",
+      "level": "context",
+      "kind": "external",
+      "parent": null,
+      "files": [],
+      "description": "Local message window where the researcher reads reports and answers questions; scripts post via `plannotator inbox call`."
+    }
+  ],
+  "containers": [
+    {
+      "id": "train",
+      "name": "Training (our code)",
+      "level": "container",
+      "kind": "cli",
+      "parent": null,
+      "files": [
+        "train.py",
+        "run_seed.sh"
+      ],
+      "description": "GPU CLI that trains torchvision AlexNet from scratch on ImageNet with the week-1 recipe."
+    },
+    {
+      "id": "visreps_changes",
+      "name": "visreps launchers",
+      "level": "container",
+      "kind": "cli",
+      "parent": null,
+      "files": [
+        "visreps_changes/run_paper_seed.sh",
+        "visreps_changes/run_alexnet_paper_seed.sh",
+        "visreps_changes/run_pca_seed.sh"
+      ],
+      "description": "Launch scripts, config and patch that run trainings inside the paper's visreps repo."
+    },
+    {
+      "id": "orchestration",
+      "name": "Supervisors",
+      "level": "container",
+      "kind": "service",
+      "parent": null,
+      "files": [
+        "auto_pipeline.py",
+        "after_paper_training.sh",
+        "live_eval_alexnet_paper.py",
+        "run_pca_queue.py",
+        "after_pca_queue.py"
+      ],
+      "description": "Long-running tmux/background loops that watch trainings and trigger RSA, eval, plots and W&B upload."
+    },
+    {
+      "id": "rsa",
+      "name": "RSA pipeline",
+      "level": "container",
+      "kind": "cli",
+      "parent": null,
+      "files": [
+        "rsa_lib.py",
+        "rsa_checkpoints.py",
+        "rsa_checkpoints_paper.py",
+        "stage3_pretrained_rsa.py",
+        "build_wholebrain_rdms.py",
+        "analyze_pca_clip.py"
+      ],
+      "description": "CPU CLIs that compare model RDMs on the 36 stimuli with infant/adult brain RDMs (Spearman), build infant whole-brain RDMs, and answer the K-sweep questions."
+    },
+    {
+      "id": "imagenet_eval",
+      "name": "ImageNet evaluation",
+      "level": "container",
+      "kind": "cli",
+      "parent": null,
+      "files": [
+        "eval_imagenet_checkpoints.py",
+        "calibrate_bn_imagenet.py",
+        "make_clip_pca_labels_2012.py"
+      ],
+      "description": "GPU CLIs on ImageNet: checkpoint accuracy/loss, BatchNorm re-estimation, and CLIP-PCA coarse labels for the local ImageNet 2012 images."
+    },
+    {
+      "id": "plots",
+      "name": "Plotting and analysis",
+      "level": "container",
+      "kind": "cli",
+      "parent": null,
+      "files": [
+        "plot_rsa_three_setups.py",
+        "plot_imagenet_curves.py",
+        "plot_pca_clip_extra.py"
+      ],
+      "description": "Matplotlib scripts that turn the CSVs in results/ into PNG figures; plus the relabeling overlap analysis."
+    },
+    {
+      "id": "wandb_upload",
+      "name": "W&B upload",
+      "level": "container",
+      "kind": "cli",
+      "parent": null,
+      "files": [
+        "log_paper_rsa_wandb.py",
+        "log_todo_1711_wandb.py",
+        "log_pca_clip_wandb.py"
+      ],
+      "description": "Copies finished CSVs and PNGs from results/ to W&B runs; results/ stays the source of truth."
+    },
+    {
+      "id": "data_checks",
+      "name": "Data checks",
+      "level": "container",
+      "kind": "cli",
+      "parent": null,
+      "files": [
+        "check_images.py",
+        "verify_imagenet.py",
+        "inspect_rdms.py",
+        "inspect_rdms2.py"
+      ],
+      "description": "One-off read-only sanity checks of the ImageNet copies and the brain RDM pickles."
+    },
+    {
+      "id": "store.results",
+      "name": "results/",
+      "level": "container",
+      "kind": "store",
+      "parent": null,
+      "files": [
+        "results"
+      ],
+      "description": "Tracked CSVs (RSA, ImageNet eval, live eval, W&B export) and PNG figures; the record the README cites."
+    },
+    {
+      "id": "store.checkpoints",
+      "name": "checkpoints/",
+      "level": "container",
+      "kind": "store",
+      "parent": null,
+      "files": [],
+      "description": "Gitignored, local: train.py checkpoints per run (checkpoints/<run_name>/ckpt_step*_epoch*.pt, last.pt)."
+    },
+    {
+      "id": "store.cache",
+      "name": "cache/",
+      "level": "container",
+      "kind": "store",
+      "parent": null,
+      "files": [],
+      "description": "Gitignored, local: BN stats (cache/bn_imagenet/*.pt), fixed ImageNet sample lists, torch hub weights; model RDMs per checkpoint (cache/model_rdms/*.npz) for bootstrap CIs."
+    }
+  ],
+  "components": [
+    {
+      "id": "train.train",
+      "name": "train.py",
+      "level": "component",
+      "parent": "train",
+      "files": [
+        "train.py"
+      ],
+      "description": "AlexNet training loop with the week-1 recipe (SGD, cosine decay per step, fp16); resumable."
+    },
+    {
+      "id": "train.run_seed",
+      "name": "run_seed.sh",
+      "level": "component",
+      "parent": "train",
+      "files": [
+        "run_seed.sh"
+      ],
+      "description": "Runs train.py for one seed on one GPU (week-1 recipe), teeing stdout to logs/."
+    },
+    {
+      "id": "visreps_changes.run_paper_seed",
+      "name": "run_paper_seed.sh",
+      "level": "component",
+      "parent": "visreps_changes",
+      "files": [
+        "visreps_changes/run_paper_seed.sh"
+      ],
+      "description": "Trains the paper's CustomCNN with visreps.run, checkpoint every epoch, into model_checkpoints/alexnet_paper_recipe."
+    },
+    {
+      "id": "visreps_changes.run_alexnet_paper_seed",
+      "name": "run_alexnet_paper_seed.sh",
+      "level": "component",
+      "parent": "visreps_changes",
+      "files": [
+        "visreps_changes/run_alexnet_paper_seed.sh"
+      ],
+      "description": "Trains torchvision AlexNet with visreps.run and the paper recipe into model_checkpoints/alexnet_torchvision_paper_recipe."
+    },
+    {
+      "id": "visreps_changes.alexnet_paper_recipe",
+      "name": "alexnet_paper_recipe.json",
+      "level": "component",
+      "parent": "visreps_changes",
+      "kind": "config",
+      "files": [
+        "visreps_changes/alexnet_paper_recipe.json"
+      ],
+      "description": "visreps config override that selects torchvision AlexNet with the paper's recipe and mild augmentation."
+    },
+    {
+      "id": "visreps_changes.logging_patch",
+      "name": "visreps_logging.patch",
+      "level": "component",
+      "parent": "visreps_changes",
+      "kind": "config",
+      "files": [
+        "visreps_changes/visreps_logging.patch"
+      ],
+      "description": "Patch to visreps trainer.py/utils.py for W&B step logging and run naming; whether it is currently applied in ~/visreps is not visible from this repo.",
+      "confidence": "low"
+    },
+    {
+      "id": "orchestration.auto_pipeline",
+      "name": "auto_pipeline.py",
+      "level": "component",
+      "parent": "orchestration",
+      "files": [
+        "auto_pipeline.py"
+      ],
+      "description": "Week-1 supervisor: launches 3 seeds via run_seed.sh in tmux, stops stuck runs, then RSA + plots + SUMMARY.md."
+    },
+    {
+      "id": "orchestration.after_paper_training",
+      "name": "after_paper_training.sh",
+      "level": "component",
+      "parent": "orchestration",
+      "files": [
+        "after_paper_training.sh"
+      ],
+      "description": "Week-2 watcher: every 5 min runs RSA on new paper-recipe checkpoints and redraws plots; uploads to W&B at the end."
+    },
+    {
+      "id": "orchestration.live_eval",
+      "name": "live_eval_alexnet_paper.py",
+      "level": "component",
+      "parent": "orchestration",
+      "files": [
+        "live_eval_alexnet_paper.py"
+      ],
+      "description": "Watches the torchvision-AlexNet paper-recipe run and evaluates each new epoch checkpoint, logging live to W&B."
+    },
+    {
+      "id": "rsa.lib",
+      "name": "rsa_lib.py",
+      "level": "component",
+      "parent": "rsa",
+      "kind": "library",
+      "files": [
+        "rsa_lib.py"
+      ],
+      "description": "Shared RSA pieces: stimulus loading, layer maps (AlexNet, CustomCNN), activation extraction, RDMs, Spearman, bootstrap CI."
+    },
+    {
+      "id": "rsa.checkpoints",
+      "name": "rsa_checkpoints.py",
+      "level": "component",
+      "parent": "rsa",
+      "files": [
+        "rsa_checkpoints.py"
+      ],
+      "description": "RSA for every train.py checkpoint of one seed (checkpoints/alexnet_seed<N>); skips done checkpoints."
+    },
+    {
+      "id": "rsa.checkpoints_paper",
+      "name": "rsa_checkpoints_paper.py",
+      "level": "component",
+      "parent": "rsa",
+      "files": [
+        "rsa_checkpoints_paper.py"
+      ],
+      "description": "RSA for visreps checkpoints (CustomCNN or torchvision AlexNet), optionally with ImageNet-re-estimated BatchNorm; K-sweep mode (--run-dir/--n-classes/--out-dir) covers all 14 ROIs + infant whole brain, adds a K column and caches model RDMs."
+    },
+    {
+      "id": "rsa.stage3_pretrained",
+      "name": "stage3_pretrained_rsa.py",
+      "level": "component",
+      "parent": "rsa",
+      "files": [
+        "stage3_pretrained_rsa.py"
+      ],
+      "description": "Pipeline test: RSA of the fully trained pretrained torchvision AlexNet, the reference line in plots."
+    },
+    {
+      "id": "imagenet_eval.eval_checkpoints",
+      "name": "eval_imagenet_checkpoints.py",
+      "level": "component",
+      "parent": "imagenet_eval",
+      "files": [
+        "eval_imagenet_checkpoints.py"
+      ],
+      "description": "Top-1/top-5 accuracy and mean/median loss per checkpoint on val, train sample, held-out split; setups ours/paper/alexnet_paper."
+    },
+    {
+      "id": "imagenet_eval.calibrate_bn",
+      "name": "calibrate_bn_imagenet.py",
+      "level": "component",
+      "parent": "imagenet_eval",
+      "files": [
+        "calibrate_bn_imagenet.py"
+      ],
+      "description": "Re-estimates BatchNorm stats of every checkpoint of one visreps run (--run-dir, --n-classes; default the 1000-class CustomCNN run) on the same 512k ImageNet images."
+    },
+    {
+      "id": "plots.rsa_checkpoints",
+      "name": "plot_rsa_checkpoints.py",
+      "level": "component",
+      "parent": "plots",
+      "files": [
+        "plot_rsa_checkpoints.py"
+      ],
+      "description": "Week-1 RSA across training steps per region and the fc2 summary."
+    },
+    {
+      "id": "plots.rsa_paper_vs_old",
+      "name": "plot_rsa_paper_vs_old.py",
+      "level": "component",
+      "parent": "plots",
+      "files": [
+        "plot_rsa_paper_vs_old.py"
+      ],
+      "description": "Paper-recipe CustomCNN RSA vs week-1 run (shadow) vs pretrained reference line."
+    },
+    {
+      "id": "plots.rsa_bn_compare",
+      "name": "plot_rsa_bn_compare.py",
+      "level": "component",
+      "parent": "plots",
+      "files": [
+        "plot_rsa_bn_compare.py"
+      ],
+      "description": "Paper-recipe RSA with BatchNorm as saved vs re-estimated on ImageNet."
+    },
+    {
+      "id": "plots.rsa_bn_difference",
+      "name": "plot_rsa_bn_difference.py",
+      "level": "component",
+      "parent": "plots",
+      "files": [
+        "plot_rsa_bn_difference.py"
+      ],
+      "description": "Per-epoch change in RSA rho caused by BatchNorm re-estimation."
+    },
+    {
+      "id": "plots.rsa_three_setups",
+      "name": "plot_rsa_three_setups.py",
+      "level": "component",
+      "parent": "plots",
+      "files": [
+        "plot_rsa_three_setups.py"
+      ],
+      "description": "RSA over training for week 1, week 2 (BN re-estimated) and torchvision AlexNet with the paper recipe."
+    },
+    {
+      "id": "plots.imagenet_curves",
+      "name": "plot_imagenet_curves.py",
+      "level": "component",
+      "parent": "plots",
+      "files": [
+        "plot_imagenet_curves.py"
+      ],
+      "description": "ImageNet accuracy/loss over training, train vs val vs held-out, per setup."
+    },
+    {
+      "id": "plots.wandb_training_logs",
+      "name": "plot_wandb_training_logs.py",
+      "level": "component",
+      "parent": "plots",
+      "files": [
+        "plot_wandb_training_logs.py"
+      ],
+      "description": "Charts of the in-training metrics exported from W&B (results/wandb/training_logs_from_wandb.csv)."
+    },
+    {
+      "id": "plots.relabel_overlap",
+      "name": "relabel_overlap.py",
+      "level": "component",
+      "parent": "plots",
+      "files": [
+        "relabel_overlap.py"
+      ],
+      "description": "WordNet vs PCA relabeling overlap: count tables, Jaccard heatmaps, adjusted Rand index."
+    },
+    {
+      "id": "wandb_upload.paper_rsa",
+      "name": "log_paper_rsa_wandb.py",
+      "level": "component",
+      "parent": "wandb_upload",
+      "files": [
+        "log_paper_rsa_wandb.py"
+      ],
+      "description": "Uploads paper-recipe RSA CSVs and rsa_paper_vs_old plots to W&B."
+    },
+    {
+      "id": "wandb_upload.todo_1711",
+      "name": "log_todo_1711_wandb.py",
+      "level": "component",
+      "parent": "wandb_upload",
+      "files": [
+        "log_todo_1711_wandb.py"
+      ],
+      "description": "Uploads ImageNet-eval CSVs, BN-re-estimated RSA, and the imagenet_curves / bn_compare / three_setups plots to W&B."
+    },
+    {
+      "id": "data_checks.check_images",
+      "name": "check_images.py",
+      "level": "component",
+      "parent": "data_checks",
+      "files": [
+        "check_images.py"
+      ],
+      "description": "Fully decodes ImageNet images to find corrupt files; writes logs/corrupt_<split>.txt."
+    },
+    {
+      "id": "data_checks.verify_imagenet",
+      "name": "verify_imagenet.py",
+      "level": "component",
+      "parent": "data_checks",
+      "files": [
+        "verify_imagenet.py"
+      ],
+      "description": "Checks the two ImageNet copies and the Kaggle val labels against the official devkit ground truth."
+    },
+    {
+      "id": "data_checks.inspect_rdms",
+      "name": "inspect_rdms*.py",
+      "level": "component",
+      "parent": "data_checks",
+      "files": [
+        "inspect_rdms.py",
+        "inspect_rdms2.py"
+      ],
+      "description": "Prints the structure, regions and shapes of the FOUNDCOG RDM pickles."
+    },
+    {
+      "id": "visreps_changes.run_pca_seed",
+      "name": "run_pca_seed.sh",
+      "level": "component",
+      "parent": "visreps_changes",
+      "files": [
+        "visreps_changes/run_pca_seed.sh"
+      ],
+      "description": "Trains the row-3 CustomCNN with visreps.run on CLIP-PCA labels (pca_labels_clip_2012) with K classes, checkpoint every epoch, into model_checkpoints/customcnn_pca_clip2012."
+    },
+    {
+      "id": "orchestration.pca_queue",
+      "name": "run_pca_queue.py",
+      "level": "component",
+      "parent": "orchestration",
+      "files": [
+        "run_pca_queue.py"
+      ],
+      "description": "K-sweep queue: one worker per GPU runs train -> BatchNorm re-estimation -> RSA -> W&B upload for 6 K x 3 seeds; restarts crashes, checks free GPU/disk."
+    },
+    {
+      "id": "rsa.wholebrain_rdms",
+      "name": "build_wholebrain_rdms.py",
+      "level": "component",
+      "parent": "rsa",
+      "files": [
+        "build_wholebrain_rdms.py"
+      ],
+      "description": "Builds 2- and 9-month whole-brain across-subject RDMs from the public voxelwise betas (vcov>10 masked, README-excluded runs dropped) into data/brain_rdms_wholebrain/ (gitignored). Runs missing some images contribute only to the image pairs they have; files without betas are skipped."
+    },
+    {
+      "id": "rsa.analyze_pca_clip",
+      "name": "analyze_pca_clip.py",
+      "level": "component",
+      "parent": "rsa",
+      "files": [
+        "analyze_pca_clip.py"
+      ],
+      "description": "Q1/Q2 analysis of the K sweep: seed means, best K, slope vs log2 K, rho(K)-rho(1000) with paired image-bootstrap CIs; tables and rho-vs-K figures."
+    },
+    {
+      "id": "wandb_upload.pca_clip",
+      "name": "log_pca_clip_wandb.py",
+      "level": "component",
+      "parent": "wandb_upload",
+      "files": [
+        "log_pca_clip_wandb.py"
+      ],
+      "description": "Uploads K-sweep RSA curves per run (group pca_clip_rsa) and optionally a summary run with all tables and plots."
+    },
+    {
+      "id": "imagenet_eval.clip_pca_labels_2012",
+      "name": "make_clip_pca_labels_2012.py",
+      "level": "component",
+      "parent": "imagenet_eval",
+      "files": [
+        "make_clip_pca_labels_2012.py"
+      ],
+      "description": "Remakes the paper's CLIP ViT-L/14 PCA median-split labels on ImageNet 2012 (the paper's files are for 2010) by calling the paper's extraction/PCA/label code; 4 GPU shards; compares with the paper's files (ARI)."
+    },
+    {
+      "id": "orchestration.after_pca_queue",
+      "name": "after_pca_queue.py",
+      "level": "component",
+      "parent": "orchestration",
+      "files": [
+        "after_pca_queue.py"
+      ],
+      "description": "Overnight supervisor of the K sweep: waits for labels and the queue, checks label coverage of the first run (stops the queue if <98%), builds whole-brain RDMs if missing, RSA catch-up, analysis, W&B summary, reports to the Plannotator Inbox."
+    },
+    {
+      "id": "plots.pca_clip_extra",
+      "name": "plot_pca_clip_extra.py",
+      "level": "component",
+      "parent": "plots",
+      "files": [
+        "plot_pca_clip_extra.py"
+      ],
+      "description": "K-sweep evidence figures from whatever RSA files exist: RSA over training, coarse-minus-fine across all 14 ROIs + whole brain, and RSA by layer."
+    }
+  ],
+  "edges": [
+    {
+      "from": "user.researcher",
+      "to": "orchestration.auto_pipeline",
+      "label": "starts in tmux"
+    },
+    {
+      "from": "user.researcher",
+      "to": "visreps_changes",
+      "label": "launches paper-recipe trainings"
+    },
+    {
+      "from": "user.researcher",
+      "to": "train.run_seed",
+      "label": "launches per seed/GPU"
+    },
+    {
+      "from": "orchestration.auto_pipeline",
+      "to": "train.run_seed",
+      "label": "tmux session per seed"
+    },
+    {
+      "from": "orchestration.auto_pipeline",
+      "to": "rsa.checkpoints",
+      "label": "runs on all checkpoints"
+    },
+    {
+      "from": "orchestration.auto_pipeline",
+      "to": "plots.rsa_checkpoints",
+      "label": "redraws plots"
+    },
+    {
+      "from": "orchestration.auto_pipeline",
+      "to": "store.results",
+      "label": "SUMMARY.md, STUCK flags"
+    },
+    {
+      "from": "orchestration.after_paper_training",
+      "to": "rsa.checkpoints_paper",
+      "label": "every 5 min, seeds 1-3"
+    },
+    {
+      "from": "orchestration.after_paper_training",
+      "to": "plots.rsa_paper_vs_old",
+      "label": "redraws plots"
+    },
+    {
+      "from": "orchestration.after_paper_training",
+      "to": "wandb_upload.paper_rsa",
+      "label": "upload at end"
+    },
+    {
+      "from": "orchestration.live_eval",
+      "to": "imagenet_eval.eval_checkpoints",
+      "label": "eval each new epoch"
+    },
+    {
+      "from": "orchestration.live_eval",
+      "to": "ext.wandb",
+      "label": "live train/val metrics"
+    },
+    {
+      "from": "ext.visreps",
+      "to": "orchestration.live_eval",
+      "label": "new AlexNet checkpoints"
+    },
+    {
+      "from": "train.run_seed",
+      "to": "train.train",
+      "label": "runs --seed N"
+    },
+    {
+      "from": "ext.imagenet",
+      "to": "train.train",
+      "label": "train/val images"
+    },
+    {
+      "from": "train.train",
+      "to": "store.checkpoints",
+      "label": "weights-only ckpts + last.pt"
+    },
+    {
+      "from": "train.train",
+      "to": "ext.wandb",
+      "label": "per-epoch metrics"
+    },
+    {
+      "from": "visreps_changes.alexnet_paper_recipe",
+      "to": "visreps_changes.run_alexnet_paper_seed",
+      "label": "config override"
+    },
+    {
+      "from": "visreps_changes.run_paper_seed",
+      "to": "ext.visreps",
+      "label": "visreps.run train CustomCNN"
+    },
+    {
+      "from": "visreps_changes.run_alexnet_paper_seed",
+      "to": "ext.visreps",
+      "label": "visreps.run train AlexNet"
+    },
+    {
+      "from": "visreps_changes.logging_patch",
+      "to": "ext.visreps",
+      "label": "patches W&B logging (applied by hand)",
+      "confidence": "low"
+    },
+    {
+      "from": "ext.visreps",
+      "to": "ext.wandb",
+      "label": "training metrics"
+    },
+    {
+      "from": "ext.foundcog",
+      "to": "rsa.lib",
+      "label": "36 stimuli + brain RDMs"
+    },
+    {
+      "from": "rsa.checkpoints",
+      "to": "rsa.lib",
+      "label": "imports"
+    },
+    {
+      "from": "rsa.checkpoints_paper",
+      "to": "rsa.lib",
+      "label": "imports"
+    },
+    {
+      "from": "rsa.stage3_pretrained",
+      "to": "rsa.lib",
+      "label": "imports"
+    },
+    {
+      "from": "store.checkpoints",
+      "to": "rsa.checkpoints",
+      "label": "alexnet_seed N ckpts"
+    },
+    {
+      "from": "ext.visreps",
+      "to": "rsa.checkpoints_paper",
+      "label": "model_checkpoints + visreps package"
+    },
+    {
+      "from": "store.cache",
+      "to": "rsa.checkpoints_paper",
+      "label": "BN stats (--bn imagenet)"
+    },
+    {
+      "from": "ext.torchvision_weights",
+      "to": "rsa.stage3_pretrained",
+      "label": "pretrained AlexNet"
+    },
+    {
+      "from": "rsa.checkpoints",
+      "to": "store.results",
+      "label": "rsa_alexnet_seed*.csv"
+    },
+    {
+      "from": "rsa.checkpoints_paper",
+      "to": "store.results",
+      "label": "rsa_paper*, rsa_alexnet_paper_recipe*.csv"
+    },
+    {
+      "from": "rsa.stage3_pretrained",
+      "to": "store.results",
+      "label": "stage3_pretrained_rsa.csv/png"
+    },
+    {
+      "from": "rsa.checkpoints",
+      "to": "ext.wandb",
+      "label": "optional --wandb"
+    },
+    {
+      "from": "rsa.stage3_pretrained",
+      "to": "ext.wandb",
+      "label": "optional --wandb"
+    },
+    {
+      "from": "ext.imagenet",
+      "to": "imagenet_eval.eval_checkpoints",
+      "label": "val + train images"
+    },
+    {
+      "from": "store.checkpoints",
+      "to": "imagenet_eval.eval_checkpoints",
+      "label": "setup ours"
+    },
+    {
+      "from": "ext.visreps",
+      "to": "imagenet_eval.eval_checkpoints",
+      "label": "paper ckpts + 80/20 split"
+    },
+    {
+      "from": "store.cache",
+      "to": "imagenet_eval.eval_checkpoints",
+      "label": "sample lists, BN stats"
+    },
+    {
+      "from": "imagenet_eval.eval_checkpoints",
+      "to": "store.results",
+      "label": "imagenet_eval_*.csv, live/*.csv"
+    },
+    {
+      "from": "ext.visreps",
+      "to": "imagenet_eval.calibrate_bn",
+      "label": "ckpts, loader, BN recipe"
+    },
+    {
+      "from": "ext.imagenet",
+      "to": "imagenet_eval.calibrate_bn",
+      "label": "512k train images via visreps loader"
+    },
+    {
+      "from": "imagenet_eval.calibrate_bn",
+      "to": "store.cache",
+      "label": "bn_imagenet/*.pt"
+    },
+    {
+      "from": "store.results",
+      "to": "plots",
+      "label": "RSA + eval CSVs"
+    },
+    {
+      "from": "plots",
+      "to": "rsa.lib",
+      "label": "age-group/layer constants"
+    },
+    {
+      "from": "plots",
+      "to": "store.results",
+      "label": "PNG figures"
+    },
+    {
+      "from": "ext.visreps",
+      "to": "plots.relabel_overlap",
+      "label": "pca_labels CSVs"
+    },
+    {
+      "from": "ext.wandb",
+      "to": "store.results",
+      "label": "training_logs_from_wandb.csv (manual export, no script in repo)",
+      "confidence": "low"
+    },
+    {
+      "from": "store.results",
+      "to": "wandb_upload",
+      "label": "CSVs + PNGs"
+    },
+    {
+      "from": "wandb_upload",
+      "to": "ext.wandb",
+      "label": "runs, tables, plots"
+    },
+    {
+      "from": "ext.imagenet",
+      "to": "data_checks.check_images",
+      "label": "decode all images"
+    },
+    {
+      "from": "ext.imagenet",
+      "to": "data_checks.verify_imagenet",
+      "label": "devkit, both copies"
+    },
+    {
+      "from": "ext.foundcog",
+      "to": "data_checks.inspect_rdms",
+      "label": "RDM pickles"
+    },
+    {
+      "from": "user.researcher",
+      "to": "orchestration.pca_queue",
+      "label": "starts in tmux"
+    },
+    {
+      "from": "orchestration.pca_queue",
+      "to": "visreps_changes.run_pca_seed",
+      "label": "train K, seed on a GPU"
+    },
+    {
+      "from": "orchestration.pca_queue",
+      "to": "imagenet_eval.calibrate_bn",
+      "label": "BN re-estimation per run"
+    },
+    {
+      "from": "orchestration.pca_queue",
+      "to": "rsa.checkpoints_paper",
+      "label": "RSA per run (K sweep)"
+    },
+    {
+      "from": "orchestration.pca_queue",
+      "to": "wandb_upload.pca_clip",
+      "label": "upload per run"
+    },
+    {
+      "from": "visreps_changes.run_pca_seed",
+      "to": "ext.visreps",
+      "label": "visreps.run train CustomCNN, CLIP-PCA labels"
+    },
+    {
+      "from": "ext.foundcog",
+      "to": "rsa.wholebrain_rdms",
+      "label": "infant voxelwise betas (OpenNeuro S3, data/foundcog_betas)"
+    },
+    {
+      "from": "rsa.wholebrain_rdms",
+      "to": "rsa.lib",
+      "label": "imports"
+    },
+    {
+      "from": "rsa.wholebrain_rdms",
+      "to": "rsa.checkpoints_paper",
+      "label": "whole-brain RDMs (data/brain_rdms_wholebrain)"
+    },
+    {
+      "from": "rsa.checkpoints_paper",
+      "to": "store.cache",
+      "label": "model_rdms/*.npz"
+    },
+    {
+      "from": "store.cache",
+      "to": "rsa.analyze_pca_clip",
+      "label": "model RDMs for bootstrap"
+    },
+    {
+      "from": "store.results",
+      "to": "rsa.analyze_pca_clip",
+      "label": "pca_clip/rsa_K*.csv"
+    },
+    {
+      "from": "rsa.analyze_pca_clip",
+      "to": "rsa.lib",
+      "label": "imports"
+    },
+    {
+      "from": "rsa.analyze_pca_clip",
+      "to": "store.results",
+      "label": "q1/q2 tables, rho-vs-K PNGs"
+    },
+    {
+      "from": "ext.imagenet",
+      "to": "imagenet_eval.clip_pca_labels_2012",
+      "label": "all 1.28M 2012 images via visreps loader"
+    },
+    {
+      "from": "ext.visreps",
+      "to": "imagenet_eval.clip_pca_labels_2012",
+      "label": "paper's extract/PCA/label functions + 2010 label files"
+    },
+    {
+      "from": "imagenet_eval.clip_pca_labels_2012",
+      "to": "ext.visreps",
+      "label": "pca_labels/pca_labels_clip_2012/*.csv, CLIP features"
+    },
+    {
+      "from": "imagenet_eval.clip_pca_labels_2012",
+      "to": "store.results",
+      "label": "pca_clip/labels_2012_vs_paper.csv"
+    },
+    {
+      "from": "user.researcher",
+      "to": "orchestration.after_pca_queue",
+      "label": "starts in tmux"
+    },
+    {
+      "from": "orchestration.after_pca_queue",
+      "to": "rsa.wholebrain_rdms",
+      "label": "builds if missing"
+    },
+    {
+      "from": "orchestration.after_pca_queue",
+      "to": "rsa.checkpoints_paper",
+      "label": "RSA catch-up, all runs + K=1000"
+    },
+    {
+      "from": "orchestration.after_pca_queue",
+      "to": "rsa.analyze_pca_clip",
+      "label": "final analysis"
+    },
+    {
+      "from": "orchestration.after_pca_queue",
+      "to": "wandb_upload.pca_clip",
+      "label": "K=1000 runs + summary"
+    },
+    {
+      "from": "orchestration.after_pca_queue",
+      "to": "ext.plannotator_inbox",
+      "label": "labels-ready, failure and final reports"
+    },
+    {
+      "from": "store.results",
+      "to": "orchestration.after_pca_queue",
+      "label": "ARI, q1/q2 tables, figures for the report"
+    },
+    {
+      "from": "store.results",
+      "to": "plots.pca_clip_extra",
+      "label": "pca_clip/rsa_K*.csv"
+    },
+    {
+      "from": "plots.pca_clip_extra",
+      "to": "store.results",
+      "label": "rsa_over_training / rsa_delta_rois / rsa_layers PNGs"
+    }
+  ]
+}

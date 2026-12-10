@@ -1,0 +1,364 @@
+{
+ "system": "alexnet_brain: AlexNet training, ImageNet evaluation and infant-brain RSA",
+ "generated": "2026-11-03",
+ "commit": "7c113b6 (end of week 1)",
+ "context": [
+  {
+   "id": "user.researcher",
+   "name": "Researcher",
+   "level": "context",
+   "kind": "person",
+   "parent": null,
+   "files": [],
+   "description": "Runs the training, RSA, eval and plotting scripts by hand or in tmux on the shared GPU cluster."
+  },
+  {
+   "id": "ext.imagenet",
+   "name": "ImageNet ILSVRC2012",
+   "level": "context",
+   "kind": "external",
+   "parent": null,
+   "files": [],
+   "description": "Read-only dataset on the cluster: /home/data/ImageNet/ILSVRC/Data/CLS-LOC (+ LOC_val_solution.csv) and /home/data/ILSVRC_real."
+  },
+  {
+   "id": "ext.foundcog",
+   "name": "FOUNDCOG brain data",
+   "level": "context",
+   "kind": "external",
+   "parent": null,
+   "files": [],
+   "description": "36 stimulus images (data/stimuli_openneuro) and exemplar-level brain RDM pickles per age group (data/brain_rdms); gitignored, local only."
+  },
+  {
+   "id": "ext.wandb",
+   "name": "Weights & Biases",
+   "level": "context",
+   "kind": "external",
+   "parent": null,
+   "files": [],
+   "description": "W&B on the CoreWeave server (WANDB_BASE_URL api.forge.coreweave.com), project alexnet-brain."
+  },
+  {
+   "id": "ext.torchvision_weights",
+   "name": "torchvision pretrained weights",
+   "level": "context",
+   "kind": "external",
+   "parent": null,
+   "files": [],
+   "description": "Download of the pretrained torchvision AlexNet, cached under cache/ via TORCH_HOME."
+  }
+ ],
+ "containers": [
+  {
+   "id": "train",
+   "name": "Training (our code)",
+   "level": "container",
+   "kind": "cli",
+   "parent": null,
+   "files": [
+    "train.py",
+    "run_seed.sh"
+   ],
+   "description": "GPU CLI that trains torchvision AlexNet from scratch on ImageNet with the week-1 recipe."
+  },
+  {
+   "id": "orchestration",
+   "name": "Supervisors",
+   "level": "container",
+   "kind": "service",
+   "parent": null,
+   "files": [
+    "auto_pipeline.py"
+   ],
+   "description": "Long-running tmux/background loops that watch trainings and trigger RSA, eval, plots and W&B upload."
+  },
+  {
+   "id": "rsa",
+   "name": "RSA pipeline",
+   "level": "container",
+   "kind": "cli",
+   "parent": null,
+   "files": [
+    "rsa_lib.py",
+    "rsa_checkpoints.py",
+    "stage3_pretrained_rsa.py"
+   ],
+   "description": "CPU CLIs that compare model RDMs on the 36 stimuli with infant/adult brain RDMs (Spearman)."
+  },
+  {
+   "id": "plots",
+   "name": "Plotting and analysis",
+   "level": "container",
+   "kind": "cli",
+   "parent": null,
+   "files": [],
+   "description": "Matplotlib scripts that turn the CSVs in results/ into PNG figures; plus the relabeling overlap analysis."
+  },
+  {
+   "id": "data_checks",
+   "name": "Data checks",
+   "level": "container",
+   "kind": "cli",
+   "parent": null,
+   "files": [
+    "check_images.py",
+    "verify_imagenet.py",
+    "inspect_rdms.py",
+    "inspect_rdms2.py"
+   ],
+   "description": "One-off read-only sanity checks of the ImageNet copies and the brain RDM pickles."
+  },
+  {
+   "id": "store.results",
+   "name": "results/",
+   "level": "container",
+   "kind": "store",
+   "parent": null,
+   "files": [
+    "results"
+   ],
+   "description": "Tracked CSVs (RSA, ImageNet eval, live eval, W&B export) and PNG figures; the record the README cites."
+  },
+  {
+   "id": "store.checkpoints",
+   "name": "checkpoints/",
+   "level": "container",
+   "kind": "store",
+   "parent": null,
+   "files": [],
+   "description": "Gitignored, local: train.py checkpoints per run (checkpoints/<run_name>/ckpt_step*_epoch*.pt, last.pt)."
+  }
+ ],
+ "components": [
+  {
+   "id": "train.train",
+   "name": "train.py",
+   "level": "component",
+   "parent": "train",
+   "files": [
+    "train.py"
+   ],
+   "description": "AlexNet training loop with the week-1 recipe (SGD + cosine, fp16, RandomResizedCrop); resumable."
+  },
+  {
+   "id": "train.run_seed",
+   "name": "run_seed.sh",
+   "level": "component",
+   "parent": "train",
+   "files": [
+    "run_seed.sh"
+   ],
+   "description": "Runs train.py for one seed on one GPU (week-1 recipe), teeing stdout to logs/."
+  },
+  {
+   "id": "orchestration.auto_pipeline",
+   "name": "auto_pipeline.py",
+   "level": "component",
+   "parent": "orchestration",
+   "files": [
+    "auto_pipeline.py"
+   ],
+   "description": "Week-1 supervisor: launches 3 seeds via run_seed.sh in tmux, stops stuck runs, then RSA + plots + SUMMARY.md."
+  },
+  {
+   "id": "rsa.lib",
+   "name": "rsa_lib.py",
+   "level": "component",
+   "parent": "rsa",
+   "kind": "library",
+   "files": [
+    "rsa_lib.py"
+   ],
+   "description": "Shared RSA pieces: stimulus loading, AlexNet layer map, activation extraction, RDMs, Spearman, bootstrap CI."
+  },
+  {
+   "id": "rsa.checkpoints",
+   "name": "rsa_checkpoints.py",
+   "level": "component",
+   "parent": "rsa",
+   "files": [
+    "rsa_checkpoints.py"
+   ],
+   "description": "RSA for every train.py checkpoint of one seed (checkpoints/alexnet_seed<N>); skips done checkpoints."
+  },
+  {
+   "id": "rsa.stage3_pretrained",
+   "name": "stage3_pretrained_rsa.py",
+   "level": "component",
+   "parent": "rsa",
+   "files": [
+    "stage3_pretrained_rsa.py"
+   ],
+   "description": "Pipeline test: RSA of the fully trained pretrained torchvision AlexNet, the reference line in plots."
+  },
+  {
+   "id": "plots.rsa_checkpoints",
+   "name": "plot_rsa_checkpoints.py",
+   "level": "component",
+   "parent": "plots",
+   "files": [
+    "plot_rsa_checkpoints.py"
+   ],
+   "description": "Week-1 RSA across training steps per region and the fc2 summary."
+  },
+  {
+   "id": "data_checks.check_images",
+   "name": "check_images.py",
+   "level": "component",
+   "parent": "data_checks",
+   "files": [
+    "check_images.py"
+   ],
+   "description": "Fully decodes ImageNet images to find corrupt files; writes logs/corrupt_<split>.txt."
+  },
+  {
+   "id": "data_checks.verify_imagenet",
+   "name": "verify_imagenet.py",
+   "level": "component",
+   "parent": "data_checks",
+   "files": [
+    "verify_imagenet.py"
+   ],
+   "description": "Checks the two ImageNet copies and the Kaggle val labels against the official devkit ground truth."
+  },
+  {
+   "id": "data_checks.inspect_rdms",
+   "name": "inspect_rdms*.py",
+   "level": "component",
+   "parent": "data_checks",
+   "files": [
+    "inspect_rdms.py",
+    "inspect_rdms2.py"
+   ],
+   "description": "Prints the structure, regions and shapes of the FOUNDCOG RDM pickles."
+  }
+ ],
+ "edges": [
+  {
+   "from": "user.researcher",
+   "to": "orchestration.auto_pipeline",
+   "label": "starts in tmux"
+  },
+  {
+   "from": "user.researcher",
+   "to": "train.run_seed",
+   "label": "launches per seed/GPU"
+  },
+  {
+   "from": "orchestration.auto_pipeline",
+   "to": "train.run_seed",
+   "label": "tmux session per seed"
+  },
+  {
+   "from": "orchestration.auto_pipeline",
+   "to": "rsa.checkpoints",
+   "label": "runs on all checkpoints"
+  },
+  {
+   "from": "orchestration.auto_pipeline",
+   "to": "plots.rsa_checkpoints",
+   "label": "redraws plots"
+  },
+  {
+   "from": "orchestration.auto_pipeline",
+   "to": "store.results",
+   "label": "SUMMARY.md, STUCK flags"
+  },
+  {
+   "from": "train.run_seed",
+   "to": "train.train",
+   "label": "runs --seed N"
+  },
+  {
+   "from": "ext.imagenet",
+   "to": "train.train",
+   "label": "train/val images"
+  },
+  {
+   "from": "train.train",
+   "to": "store.checkpoints",
+   "label": "weights-only ckpts + last.pt"
+  },
+  {
+   "from": "train.train",
+   "to": "ext.wandb",
+   "label": "per-epoch metrics"
+  },
+  {
+   "from": "ext.foundcog",
+   "to": "rsa.lib",
+   "label": "36 stimuli + brain RDMs"
+  },
+  {
+   "from": "rsa.checkpoints",
+   "to": "rsa.lib",
+   "label": "imports"
+  },
+  {
+   "from": "rsa.stage3_pretrained",
+   "to": "rsa.lib",
+   "label": "imports"
+  },
+  {
+   "from": "store.checkpoints",
+   "to": "rsa.checkpoints",
+   "label": "alexnet_seed N ckpts"
+  },
+  {
+   "from": "ext.torchvision_weights",
+   "to": "rsa.stage3_pretrained",
+   "label": "pretrained AlexNet"
+  },
+  {
+   "from": "rsa.checkpoints",
+   "to": "store.results",
+   "label": "rsa_alexnet_seed*.csv"
+  },
+  {
+   "from": "rsa.stage3_pretrained",
+   "to": "store.results",
+   "label": "stage3_pretrained_rsa.csv/png"
+  },
+  {
+   "from": "rsa.checkpoints",
+   "to": "ext.wandb",
+   "label": "optional --wandb"
+  },
+  {
+   "from": "rsa.stage3_pretrained",
+   "to": "ext.wandb",
+   "label": "optional --wandb"
+  },
+  {
+   "from": "store.results",
+   "to": "plots",
+   "label": "RSA + eval CSVs"
+  },
+  {
+   "from": "plots",
+   "to": "rsa.lib",
+   "label": "age-group/layer constants"
+  },
+  {
+   "from": "plots",
+   "to": "store.results",
+   "label": "PNG figures"
+  },
+  {
+   "from": "ext.imagenet",
+   "to": "data_checks.check_images",
+   "label": "decode all images"
+  },
+  {
+   "from": "ext.imagenet",
+   "to": "data_checks.verify_imagenet",
+   "label": "devkit, both copies"
+  },
+  {
+   "from": "ext.foundcog",
+   "to": "data_checks.inspect_rdms",
+   "label": "RDM pickles"
+  }
+ ]
+}

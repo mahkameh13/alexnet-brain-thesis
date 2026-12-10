@@ -1,0 +1,36 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>train.py --recipe paper</title>
+<style>body{font-family:sans-serif;margin:2rem;background:#fff} .mermaid{max-width:100%}</style></head>
+<body><h2>Where <code>train.py --recipe paper</code> sits</h2>
+<p>Orange = the uncommitted <code>--recipe paper</code> path. Dashed "?" = missing pieces (no launcher, no reader of its checkpoints).</p>
+<pre class="mermaid">
+flowchart LR
+  user([&quot;Researcher&quot;])
+  imagenet[[&quot;ImageNet&quot;]]
+  visreps[[&quot;visreps (paper&#x27;s repo)&quot;]]
+  subgraph train[&quot;train.py (our code)&quot;]
+    ours[&quot;--recipe ours (week 1)&quot;]
+    paper[&quot;--recipe paper (uncommitted)&quot;]
+  end
+  ck1[(&quot;checkpoints/alexnet_seed N&quot;)]
+  ck2[(&quot;checkpoints/alexnet_ourcode_paper_recipe_seed N&quot;)]
+  rsa[&quot;rsa_checkpoints.py&quot;]
+  ev[&quot;eval_imagenet_checkpoints.py --setup ours&quot;]
+  rsap[&quot;rsa_checkpoints_paper.py&quot;]
+  user --&gt; ours
+  user -.-&gt;|&quot;no launcher script ?&quot;| paper
+  imagenet --&gt;|&quot;all train images&quot;| ours
+  imagenet --&gt;|&quot;paper 80% split&quot;| paper
+  ours --&gt; ck1
+  paper --&gt; ck2
+  ck1 --&gt; rsa
+  ck1 --&gt; ev
+  ck2 -.-&gt;|&quot;no reader yet ?&quot;| rsa
+  visreps --&gt;|&quot;week 2 CustomCNN + week 3 AlexNet ckpts&quot;| rsap
+  classDef new fill:#ffe3bf,stroke:#ef6c00,stroke-width:2px,color:#000
+  class paper,ck2 new
+</pre>
+<script type="module">
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+mermaid.initialize({startOnLoad: true});
+</script></body></html>

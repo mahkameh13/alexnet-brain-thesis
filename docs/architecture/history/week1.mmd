@@ -1,0 +1,56 @@
+flowchart LR
+  subgraph n_data_checks["Data checks"]
+    n_data_checks__check_images["check_images.py"]
+    n_data_checks__inspect_rdms["inspect_rdms*.py"]
+    n_data_checks__verify_imagenet["verify_imagenet.py"]
+  end
+  n_ext__foundcog[["FOUNDCOG brain data"]]
+  n_ext__imagenet[["ImageNet ILSVRC2012"]]
+  n_ext__torchvision_weights[["torchvision pretrained weights"]]
+  n_ext__wandb[["Weights & Biases"]]
+  subgraph n_orchestration["Supervisors"]
+    n_orchestration__auto_pipeline["auto_pipeline.py"]
+  end
+  subgraph n_plots["Plotting and analysis"]
+    n_plots__rsa_checkpoints["plot_rsa_checkpoints.py"]
+  end
+  subgraph n_rsa["RSA pipeline"]
+    n_rsa__checkpoints["rsa_checkpoints.py"]
+    n_rsa__lib["rsa_lib.py"]
+    n_rsa__stage3_pretrained["stage3_pretrained_rsa.py"]
+  end
+  n_store__checkpoints[("checkpoints/")]
+  n_store__results[("results/")]
+  subgraph n_train["Training (our code)"]
+    n_train__run_seed["run_seed.sh"]
+    n_train__train["train.py"]
+  end
+  n_user__researcher(["Researcher"])
+  n_ext__foundcog -->|"RDM pickles"| n_data_checks__inspect_rdms
+  n_ext__foundcog -->|"36 stimuli + brain RDMs"| n_rsa__lib
+  n_ext__imagenet -->|"decode all images"| n_data_checks__check_images
+  n_ext__imagenet -->|"devkit, both copies"| n_data_checks__verify_imagenet
+  n_ext__imagenet -->|"train/val images"| n_train__train
+  n_ext__torchvision_weights -->|"pretrained AlexNet"| n_rsa__stage3_pretrained
+  n_orchestration__auto_pipeline -->|"redraws plots"| n_plots__rsa_checkpoints
+  n_orchestration__auto_pipeline -->|"runs on all checkpoints"| n_rsa__checkpoints
+  n_orchestration__auto_pipeline -->|"SUMMARY.md, STUCK flags"| n_store__results
+  n_orchestration__auto_pipeline -->|"tmux session per seed"| n_train__run_seed
+  n_plots -->|"age-group/layer constants"| n_rsa__lib
+  n_plots -->|"PNG figures"| n_store__results
+  n_rsa__checkpoints -->|"optional --wandb"| n_ext__wandb
+  n_rsa__checkpoints -->|"imports"| n_rsa__lib
+  n_rsa__checkpoints -->|"rsa_alexnet_seed*.csv"| n_store__results
+  n_rsa__stage3_pretrained -->|"optional --wandb"| n_ext__wandb
+  n_rsa__stage3_pretrained -->|"imports"| n_rsa__lib
+  n_rsa__stage3_pretrained -->|"stage3_pretrained_rsa.csv/png"| n_store__results
+  n_store__checkpoints -->|"alexnet_seed N ckpts"| n_rsa__checkpoints
+  n_store__results -->|"RSA + eval CSVs"| n_plots
+  n_train__run_seed -->|"runs --seed N"| n_train__train
+  n_train__train -->|"per-epoch metrics"| n_ext__wandb
+  n_train__train -->|"weights-only ckpts + last.pt"| n_store__checkpoints
+  n_user__researcher -->|"starts in tmux"| n_orchestration__auto_pipeline
+  n_user__researcher -->|"launches per seed/GPU"| n_train__run_seed
+  classDef added fill:#d7f5d7,stroke:#2e7d32,stroke-width:2px,color:#000
+  classDef modified fill:#ffe3bf,stroke:#ef6c00,stroke-width:2px,color:#000
+  classDef removed fill:#ffd6d6,stroke:#c62828,stroke-width:2px,stroke-dasharray:5 5,color:#000
